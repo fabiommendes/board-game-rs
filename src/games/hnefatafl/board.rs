@@ -80,6 +80,11 @@ impl<const N: usize> TaflBoard<N> {
         self.king_victory[coord]
     }
 
+    /// Return true if the rules allow exit forts and the king is inside of one.
+    pub fn is_exit_fort_victory(&self) -> bool {
+        self.rules.exit_forts && self.get_king().is_some_and(|king| self.is_in_exit_fort(king))
+    }
+
     /// Moves made since the last capture.
     pub fn moves_since_capture(&self) -> &[Move<N>] {
         &self.history
@@ -131,7 +136,7 @@ impl<const N: usize> TaflBoard<N> {
         let Some(king) = self.get_king() else {
             return Some(Outcome::WonBy(Player::A));
         };
-        if self.king_victory[king] {
+        if self.king_victory[king] || self.is_exit_fort_victory() {
             Some(Outcome::WonBy(Player::B))
         } else if self.rules.encirclement && self.is_encircled() {
             Some(Outcome::WonBy(Player::A))

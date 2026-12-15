@@ -333,6 +333,7 @@ impl<const N: usize> Search<N> {
         match player {
             Player::A if undo.captured().iter().any(|(_, piece)| piece.is_king()) => return Some(win),
             Player::B if piece.is_king() && self.board.is_king_victory(mv.end()) => return Some(win),
+            Player::B if self.board.is_exit_fort_victory() => return Some(win),
             _ => (),
         }
         // Only positions with the same player can be equal

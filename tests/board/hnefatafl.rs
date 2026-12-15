@@ -453,6 +453,80 @@ fn attackers_win_after_encircling_all_defenders() {
     assert_eq!(play(&board(rows, ATTACKERS), &["G1-G3"]).outcome(), None);
 }
 
+/// Outcome of a Copenhagen game with the king in the bottom rows, and an attacker far from it.
+fn outcome_of_fort(bottom: &[&str]) -> Option<Outcome> {
+    let mut rows = ["           "; 11];
+    rows[0] = "     *     ";
+    rows[11 - bottom.len()..].copy_from_slice(bottom);
+    board(rows, ATTACKERS).outcome()
+}
+
+#[test]
+fn king_wins_in_exit_fort() {
+    let win = Some(Outcome::WonBy(DEFENDERS));
+    assert_eq!(
+        outcome_of_fort(&["    o      ", "   o Ko    "]),
+        None,
+        "the wall has a gap"
+    );
+    assert_eq!(outcome_of_fort(&["    oo     ", "   o Ko    "]), win);
+    assert_eq!(
+        outcome_of_fort(&["    **     ", "   *oo*    ", "  *o Ko*   "]),
+        win,
+        "besieged"
+    );
+    assert_eq!(outcome_of_fort(&["    oo     ", "   o  o    ", "   o Ko    "]), win);
+}
+
+#[test]
+fn exit_fort_must_be_unbreakable() {
+    assert_eq!(
+        outcome_of_fort(&["    o      ", "   oKo     "]),
+        None,
+        "king cannot move"
+    );
+    assert_eq!(
+        outcome_of_fort(&["    ooo    ", "   o K*o   "]),
+        None,
+        "attacker inside"
+    );
+    assert_eq!(
+        outcome_of_fort(&["     o     ", "    o o    ", "   oK  o   "]),
+        None,
+        "the top of the fort can be captured from the sides"
+    );
+    assert_eq!(
+        outcome_of_fort(&["    ooo    ", "    o o    ", "   oK  o   "]),
+        Some(Outcome::WonBy(DEFENDERS)),
+        "defenders protect the top from both sides"
+    );
+}
+
+#[test]
+fn king_closes_the_exit_fort() {
+    let mut rows = ["           "; 11];
+    rows[0] = "     *     ";
+    rows[8] = "     K     ";
+    rows[9] = "    o o    ";
+    rows[10] = "   o   o   ";
+    let open = board(rows, DEFENDERS);
+    assert_eq!(open.outcome(), None);
+    assert_eq!(play(&open, &["F3-F1"]).outcome(), None);
+
+    rows[8] = "     o     ";
+    rows[9] = "    oKo    ";
+    rows[10] = "   o   o   ";
+    let next_to_edge = board(rows, DEFENDERS);
+    assert_eq!(next_to_edge.outcome(), None);
+    rows[8] = "    ooo    ";
+    let next_to_edge = board(rows, DEFENDERS);
+    assert_eq!(next_to_edge.outcome(), None, "the king must touch the edge");
+    assert_eq!(
+        play(&next_to_edge, &["F2-F1"]).outcome(),
+        Some(Outcome::WonBy(DEFENDERS))
+    );
+}
+
 #[test]
 fn defenders_lose_after_third_repetition() {
     let cycle = ["D1-D2", "F4-G4", "D2-D1", "G4-F4"];

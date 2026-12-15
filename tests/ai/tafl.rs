@@ -23,6 +23,24 @@ fn king_escapes_when_possible() {
 }
 
 #[test]
+fn king_wins_with_an_exit_fort_when_possible() {
+    // Attackers block both ways to the corners
+    let mut rows = ["           "; 11];
+    rows[0] = "     *     ";
+    rows[7] = "    ***    ";
+    rows[8] = "   *ooo*   ";
+    rows[9] = "  *ooKoo*  ";
+    rows[10] = "  *o   o*  ";
+    let board = copenhagen().with_position(&rows.join("\n"), Player::B);
+    for level in Level::ALL {
+        let mv = TaflBot::new(level, consistent_rng()).select_move(&board).unwrap();
+        let mut after = board.clone();
+        after.play(mv).unwrap();
+        assert_eq!(after.outcome(), Some(Outcome::WonBy(Player::B)), "{:?} {}", level, mv);
+    }
+}
+
+#[test]
 fn attackers_capture_the_king_when_possible() {
     let mut rows = ["           "; 11];
     rows[2] = "  *        ";

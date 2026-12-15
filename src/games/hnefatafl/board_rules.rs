@@ -198,6 +198,49 @@ pub trait BoardWithRules<const N: usize>: BoardWithPieces<N> + Board + Sized {
         }
         true
     }
+
+    /// Return true if the king is inside of an exit fort: it touches the edge of the board, has an
+    /// empty cell to move to, and is surrounded by defenders that can never be captured.
+    fn is_in_exit_fort(&self, king: Coord<N>) -> bool {
+        let neighbors = |pos: Coord<N>| Orthogonal::clockwise().map(move |dir| dir.translate(pos, 1));
+        let is_edge = neighbors(king).any(|side| side.is_none());
+        let can_move = neighbors(king).flatten().any(|side| self.pieces()[side].is_none());
+        if !is_edge || !can_move {
+            return false;
+        }
+
+        // Find the cells that the king can reach and the walls around them
+        let mut inside = [[false; N]; N];
+        let mut walls = vec![];
+        let mut stack = vec![king];
+        while let Some(pos) = stack.pop() {
+            if inside[pos.y()][pos.x()] {
+                continue;
+            }
+            match self.pieces()[pos] {
+                Some(Piece::Attacker) => return false,
+                Some(Piece::Defender) => walls.push(pos),
+                // They help to capture the walls
+                _ if matches!(self.cell_info(pos), Some(CellInfo::Fort | CellInfo::Castle)) => return false,
+                _ => {
+                    inside[pos.y()][pos.x()] = true;
+                    stack.extend(neighbors(pos).flatten());
+                }
+            }
+        }
+
+        // A capture needs attackers in two opposite sides. A defender beside a wall is enough to
+        // protect it, even outside of the fort: it touches two walls, which protect it in return.
+        let is_protected = |pos: Coord<N>, dir: Orthogonal| match dir.translate(pos, 1) {
+            None => true,
+            Some(side) => inside[side.y()][side.x()] || self.pieces()[side] == Some(Piece::Defender),
+        };
+        walls.iter().all(|&pos| {
+            [Orthogonal::Top, Orthogonal::Right]
+                .iter()
+                .all(|dir| is_protected(pos, *dir) || is_protected(pos, dir.reverse()))
+        })
+    }
 }
 
 /// If `coord` is in an edge parallel to `direction`, return the direction that points to the center

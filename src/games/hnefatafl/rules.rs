@@ -31,6 +31,9 @@ pub struct Rules {
     pub escape_forts: bool,
     /// The king escapes by reaching any position in the edge of the board.
     pub escape_edges: bool,
+    /// The king escapes by touching the edge of the board inside of a fort made of defenders that
+    /// cannot be captured.
+    pub exit_forts: bool,
     /// A row of two or more pieces along the edge is captured when it is bracketed at both ends and
     /// each piece has an enemy in front of it. Forts can be one of the brackets.
     pub shieldwall: bool,
@@ -51,6 +54,7 @@ impl Default for Rules {
             fort_capture: SpecialCapture::Always,
             escape_forts: true,
             escape_edges: false,
+            exit_forts: false,
             shieldwall: false,
             encirclement: true,
             repetition: Outcome::Draw,
@@ -61,11 +65,10 @@ impl Default for Rules {
 
 impl Rules {
     /// Copenhagen rules, see <http://aagenielsen.dk/copenhagen_rules.php>.
-    ///
-    /// Exit forts (rule 6b) are not implemented.
     pub fn copenhagen() -> Self {
         Self {
             king_capture: KingCapture::Surrounded,
+            exit_forts: true,
             shieldwall: true,
             repetition: Outcome::WonBy(Player::A),
             ..Self::default()
