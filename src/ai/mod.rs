@@ -4,6 +4,8 @@ pub mod mcts;
 pub mod minimax;
 pub mod simple;
 pub mod solver;
+#[cfg(feature = "game_hnefatafl")]
+pub mod tafl;
 
 pub trait Bot<B: Board> {
     /// Pick a move to play.

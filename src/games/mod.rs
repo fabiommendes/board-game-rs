@@ -19,9 +19,12 @@ pub mod sttt;
 #[cfg(feature = "game_ttt")]
 pub mod ttt;
 
-#[cfg(feature = "game_ttt")]
-#[cfg(feature = "game_hnefatafl")]
-#[cfg(feature = "game_onitama")]
+#[cfg(all(
+    feature = "game_connect4",
+    feature = "game_hnefatafl",
+    feature = "game_onitama",
+    feature = "game_ttt"
+))]
 pub mod anygame;
 
 pub mod dummy;

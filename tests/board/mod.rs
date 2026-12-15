@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use internal_iterator::InternalIterator;
 
-use board_game::board::{Board, BoardDone, PlayError};
+use board_game::board::{Board, BoardDone};
 use board_game::symmetry::Symmetry;
 use board_game::util::game_stats;
 use board_game::util::tiny::consistent_rng;
@@ -29,6 +29,10 @@ mod go_chains;
 
 mod max_moves;
 
+#[cfg(feature = "game_hnefatafl")]
+mod hnefatafl;
+#[cfg(feature = "game_onitama")]
+mod onitama;
 #[cfg(feature = "game_oware")]
 mod oware;
 #[cfg(feature = "game_sttt")]
@@ -115,12 +119,6 @@ fn test_done_board_errors<B: Board>(board: &B) {
         board.random_available_move(&mut consistent_rng()),
         Err(BoardDone)
     ));
-
-    B::all_possible_moves().for_each(|mv: B::Move| {
-        assert!(matches!(board.clone().play(mv), Err(PlayError::BoardDone)));
-        assert!(matches!(board.clone().play(mv), Err(PlayError::BoardDone)));
-        assert!(matches!(board.is_available_move(mv), Err(BoardDone)));
-    });
 }
 
 fn test_available_match<B: Board>(board: &B)
@@ -129,13 +127,10 @@ where
 {
     println!("available_moves and is_available match:");
 
-    let all: Vec<B::Move> = B::all_possible_moves().collect();
     let available: Vec<B::Move> = board.available_moves().unwrap().collect();
 
-    let all_count = B::all_possible_moves().count();
     let available_count = board.available_moves().unwrap().count();
 
-    assert_eq!(all.len(), all_count, "all_possible_moves count mismatch");
     assert_eq!(available.len(), available_count, "available_moves count mismatch");
 
     assert!(
@@ -143,35 +138,16 @@ where
         "must have at least one available move for non-done board"
     );
 
-    // check that every generated move is indeed available, and that it is contained within all possible moves
+    // check that every generated move is indeed available
     for &mv in &available {
         assert!(
             board.is_available_move(mv).unwrap(),
             "generated move {:?} is not available",
             mv
         );
-        assert!(
-            all.contains(&mv),
-            "generated move {:?} is not in all_possible_moves",
-            mv
-        );
-    }
-
-    // check that every available move is generated
-    for &mv in &all {
-        if board.is_available_move(mv).unwrap() {
-            assert!(available.contains(&mv), "available move {:?} was not generated", mv);
-        } else {
-            assert!(!available.contains(&mv), "non-available move {:?} was generated", mv)
-        }
     }
 
     // check that there are no duplicates anywhere
-    assert_eq!(
-        all.len(),
-        HashSet::<_, RandomState>::from_iter(&all).len(),
-        "Found duplicate move"
-    );
     assert_eq!(
         available.len(),
         HashSet::<_, RandomState>::from_iter(&available).len(),
@@ -262,7 +238,9 @@ where
 }
 
 fn sort_moves<B: Board>(moves: &[B::Move]) -> Vec<B::Move> {
-    B::all_possible_moves().filter(|&mv| moves.contains(&mv)).collect()
+    let mut moves = moves.to_vec();
+    moves.sort_by_key(|mv| format!("{:?}", mv));
+    moves
 }
 
 pub fn print_board_with_moves<B: Board>(start: B, moves: &[B::Move]) -> B {

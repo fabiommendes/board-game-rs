@@ -56,7 +56,7 @@
 //! ```
 //! # #[cfg(feature = "game_ataxx")]
 //! # use board_game::games::ataxx::AtaxxBoard;
-//! # use board_game::board::{BoardMoves, Board};
+//! # use board_game::board::Board;
 //! # use internal_iterator::InternalIterator;
 //! # let mut rng = rand::thread_rng();
 //! # #[cfg(feature = "game_ataxx")]

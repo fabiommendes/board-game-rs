@@ -38,7 +38,7 @@ pub enum PlayError {
 ///
 /// Each game implementation is supposed to provide its own constructors to allow for customizable start positions.
 ///
-/// Implementing [Board] also requires [BoardSymmetry] and [BoardMoves] to be implemented.
+/// Implementing [Board] also requires [BoardSymmetry] to be implemented.
 ///
 /// Additionally it can be useful to implement [Hash] for both the board and move types, some utility functions require those extra bounds.
 /// Do **not** implement [Copy] for the board, since the type is mutated by some of the functions and this can quickly lead to confusion.
@@ -234,7 +234,7 @@ impl Player {
     }
 }
 
-/// A convenient type to use for the iterator returned by [BoardMoves::all_possible_moves].
+/// A convenient type to implement iterators over all moves that are possible in any position of a game.
 #[derive(Debug, Clone)]
 pub struct AllMovesIterator<B: Board>(PhantomData<B>);
 
@@ -244,7 +244,7 @@ impl<B: Board> Default for AllMovesIterator<B> {
     }
 }
 
-/// A convenient type to use for the iterator returned by [BoardMoves::available_moves].
+/// A convenient type to use for the iterator returned by [Board::available_moves].
 #[derive(Debug, Clone)]
 pub struct AvailableMovesIterator<'a, B: Board> {
     board: &'a B,

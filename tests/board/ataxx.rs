@@ -3,7 +3,7 @@ use itertools::Itertools;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
-use board_game::board::{Board, BoardMoves, BoardSymmetry, Outcome, Player};
+use board_game::board::{Board, BoardSymmetry, Outcome, Player};
 use board_game::games::ataxx::{AtaxxBoard, Move};
 use board_game::symmetry::D4Symmetry;
 use board_game::util::board_gen::random_board_with_moves;

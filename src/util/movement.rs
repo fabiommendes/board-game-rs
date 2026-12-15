@@ -1,13 +1,13 @@
 use std::{
     convert::{TryFrom, TryInto},
-    fmt::{Debug, Display, Error},
+    fmt::{Debug, Display},
     marker::PhantomData,
     str::FromStr,
 };
 
 use super::direction::{Diagonal, Directional, Orthogonal};
 
-#[derive(Copy, Clone, Eq, PartialEq)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash)]
 pub struct GenericMove<T, Coord> {
     start: Coord,
     end: Coord,
@@ -18,10 +18,10 @@ pub struct GenericMove<T, Coord> {
 pub type Int = i32;
 pub type Pair = (Int, Int);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct IsOrthogonal {}
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct IsDiagonal {}
 
 /// Represents an arbitrary move from start() to end().
@@ -183,53 +183,38 @@ impl<Coord: Into<Pair> + Copy> TryFrom<Move<Coord>> for DiagonalMove<Coord> {
 
 impl<T, Coord: Into<Pair> + Copy> Display for GenericMove<T, Coord> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (x0, y0) = self.start.into();
-        let (x1, y1) = self.end.into();
-
-        if x0 >= 0 && x0 < 26 && y0 >= 0 && y0 <= 255 {
-            let x0 = ('A' as u8 + x0 as u8) as char;
-            let y0 = y0 + 1;
-            let xf = ('A' as u8 + x1 as u8) as char;
-            let yf = y1 + 1;
-            write!(f, "{}{}-{}{}", x0, y0, xf, yf)
-        } else {
-            Err(Error)
+        for (separator, coord) in [("", self.start), ("-", self.end)] {
+            match coord.into() {
+                (x @ 0..=25, y) if y >= 0 => write!(f, "{}{}{}", separator, (b'A' + x as u8) as char, y + 1)?,
+                _ => return write!(f, "{}<invalid>", separator),
+            }
         }
+        Ok(())
     }
 }
 
+/// Parse the same notation produced by [Display], e.g. `D1-D4`.
+///
+/// This only checks the syntax: `Coord::from` may panic if the coordinates do not fit in the board.
 impl<Coord: From<Pair>> FromStr for Move<Coord> {
     type Err = ();
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut chars = s.chars();
-        let mv: Option<_> = try {
-            // First coordinate and the '-'
-            let x0 = parse_letter_coord(chars.next()?)?;
-            let mut y0 = parse_int_coord(chars.next()?)?;
+        let (start, end) = s.trim().split_once('-').ok_or(())?;
+        Ok(Move::new(parse_coord(start)?.into(), parse_coord(end)?.into()))
+    }
+}
 
-            let dash = s.chars().next()?;
-            if dash.is_digit(10) {
-                y0 = 10 * y0 + parse_int_coord(dash)?;
-                chars.next().filter(|&c| c != '-')?;
-            }
-
-            // Second coordinate
-            let x1 = parse_letter_coord(chars.next()?)?;
-            let mut y1 = parse_int_coord(chars.next()?)?;
-            match chars.next() {
-                Some(c) => {
-                    if chars.next().is_some() {
-                        return Err(());
-                    }
-                    y1 = 10 * y1 + parse_int_coord(c)?
-                }
-                None => (),
-            };
-
-            Move::new((x0, y0).into(), (x1, y1).into())
-        };
-        return mv.ok_or(());
+fn parse_coord(s: &str) -> Result<Pair, ()> {
+    let mut chars = s.chars();
+    let column = chars.next().ok_or(())?.to_ascii_uppercase();
+    let row = chars.as_str();
+    if !column.is_ascii_uppercase() || !row.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(());
+    }
+    match row.parse::<Int>() {
+        Ok(row) if (1..=256).contains(&row) => Ok((column as Int - 'A' as Int, row - 1)),
+        _ => Err(()),
     }
 }
 
@@ -240,20 +225,6 @@ impl<T, Coord: From<Pair> + Into<Pair> + Copy> Debug for GenericMove<T, Coord> {
         //     .field("start", &self.start)
         //     .field("end", &self.end)
         //     .finish()
-    }
-}
-
-fn parse_int_coord(chr: char) -> Option<i32> {
-    match chr as i32 - '0' as i32 {
-        n if n >= 0 && n <= 9 => Some(n),
-        _ => None,
-    }
-}
-
-fn parse_letter_coord(chr: char) -> Option<i32> {
-    match chr.to_ascii_lowercase() as i32 - 'a' as i32 as i32 {
-        n if n >= 0 && n <= 23 => Some(n),
-        _ => None,
     }
 }
 

@@ -1,4 +1,3 @@
-use core::panic;
 use std::fmt::Display;
 use std::ops::ControlFlow;
 
@@ -7,7 +6,10 @@ use super::hnefatafl::TaflBoard;
 use super::onitama::OnitamaBoard;
 use super::ttt::TTTBoard;
 use crate::ai::minimax::Heuristic;
-use crate::board::{AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
+use crate::ai::solver::SolverHeuristic;
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
+use crate::heuristic::hnefatafl::TaflHeuristic;
+use crate::heuristic::onitama::OnitamaMaterialHeuristic;
 use crate::impl_unit_symmetry_board;
 use internal_iterator::InternalIterator;
 
@@ -15,7 +17,7 @@ use internal_iterator::InternalIterator;
 pub enum AnyBoard {
     // Arbibrary(Box<dyn Board>), we cannot make Board trait object safe
     Onitama(OnitamaBoard),
-    Hnefetafl(TaflBoard<11>),
+    Hnefatafl(TaflBoard<11>),
     TicTacToe(TTTBoard),
     Connect4(Connect4),
 }
@@ -23,21 +25,22 @@ pub enum AnyBoard {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AnyMove {
     Onitama(<OnitamaBoard as Board>::Move),
-    Hnefetafl(<TaflBoard<11> as Board>::Move),
+    Hnefatafl(<TaflBoard<11> as Board>::Move),
     TicTacToe(<TTTBoard as Board>::Move),
     Connect4(<Connect4 as Board>::Move),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct AnyHeuristic<H> {
-    inner: H,
+/// Default heuristic for each game. Games without a specific one only consider the final result.
+#[derive(Clone, Default, Debug)]
+pub struct AnyHeuristic {
+    tafl: TaflHeuristic,
 }
 
 macro_rules! match_any_board {
     ($which:ident($board:ident) => $e:expr) => {
         match $which {
             AnyBoard::Onitama($board) => $e,
-            AnyBoard::Hnefetafl($board) => $e,
+            AnyBoard::Hnefatafl($board) => $e,
             AnyBoard::TicTacToe($board) => $e,
             AnyBoard::Connect4($board) => $e,
         }
@@ -48,7 +51,7 @@ macro_rules! match_any_move {
     ($which:ident($mv:ident) => $e:expr) => {
         match $which {
             AnyMove::Onitama($mv) => $e,
-            AnyMove::Hnefetafl($mv) => $e,
+            AnyMove::Hnefatafl($mv) => $e,
             AnyMove::TicTacToe($mv) => $e,
             AnyMove::Connect4($mv) => $e,
         }
@@ -59,7 +62,7 @@ macro_rules! match_any_and_move {
     ($self:ident($board:ident, $mv:ident) => $e:expr, _ => $err:expr,) => {
         match ($self, $mv) {
             (AnyBoard::Onitama($board), AnyMove::Onitama($mv)) => $e,
-            (AnyBoard::Hnefetafl($board), AnyMove::Hnefetafl($mv)) => $e,
+            (AnyBoard::Hnefatafl($board), AnyMove::Hnefatafl($mv)) => $e,
             (AnyBoard::TicTacToe($board), AnyMove::TicTacToe($mv)) => $e,
             (AnyBoard::Connect4($board), AnyMove::Connect4($mv)) => $e,
             _ => $err,
@@ -93,7 +96,7 @@ impl Board for AnyBoard {
     }
 
     fn can_lose_after_move() -> bool {
-        false
+        true
     }
 
     fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
@@ -116,8 +119,8 @@ impl<'a> InternalIterator for AvailableMovesIterator<'a, AnyBoard> {
                     Err(_) => ControlFlow::Continue(()),
                 }
             }
-            AnyBoard::Hnefetafl(board) => {
-                let func = |mv| f(AnyMove::Hnefetafl(mv));
+            AnyBoard::Hnefatafl(board) => {
+                let func = |mv| f(AnyMove::Hnefatafl(mv));
                 match board.available_moves() {
                     Ok(iter) => iter.try_for_each(func),
                     Err(_) => ControlFlow::Continue(()),
@@ -153,25 +156,23 @@ impl Display for AnyMove {
     }
 }
 
-impl<H> AnyHeuristic<H> {
-    pub fn new(inner: H) -> Self {
-        Self { inner }
-    }
-}
+impl Heuristic<AnyBoard> for AnyHeuristic {
+    type V = i32;
 
-impl<H: Heuristic<OnitamaBoard>> Heuristic<AnyBoard> for AnyHeuristic<H> {
-    type V = H::V;
-
-    fn value(&self, board: &AnyBoard, depth: u32) -> Self::V {
+    fn value(&self, board: &AnyBoard, length: u32) -> Self::V {
         match board {
-            AnyBoard::Onitama(board) => self.inner.value(board, depth),
-            other => panic!("Not an onitama board, got: {:?}", other),
+            AnyBoard::Onitama(board) => OnitamaMaterialHeuristic.value(board, length) as i32,
+            AnyBoard::Hnefatafl(board) => self.tafl.value(board, length),
+            AnyBoard::TicTacToe(board) => SolverHeuristic.value(board, length).to_i32(),
+            AnyBoard::Connect4(board) => SolverHeuristic.value(board, length).to_i32(),
         }
     }
 
     fn merge(old: Self::V, new: Self::V) -> (Self::V, std::cmp::Ordering) {
-        H::merge(old, new)
+        (old.max(new), new.cmp(&old))
     }
 }
+
+impl Alternating for AnyBoard {}
 
 impl_unit_symmetry_board!(AnyBoard);

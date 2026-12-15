@@ -1,14 +1,12 @@
-use board_game::ai::minimax::Heuristic;
 use board_game::ai::{
     mcts::MCTSBot, minimax::MiniMaxBot, simple::RandomBot, simple::RolloutBot, solver::SolverBot, Bot,
 };
-use board_game::board::{Board, Outcome};
-use board_game::games::anygame::AnyBoard;
+use board_game::board::{Board, BoardDone, Outcome};
+use board_game::games::anygame::{AnyBoard, AnyHeuristic};
 use board_game::games::connect4::Connect4;
-use board_game::games::hnefatafl::{copenhagen, TaflBoard};
+use board_game::games::hnefatafl::TaflBoard;
 use board_game::games::onitama::OnitamaBoard;
 use board_game::games::ttt::TTTBoard;
-use board_game::heuristic::onitama::OnitamaMaterialHeuristic;
 use board_game::util::bot_game;
 use clap::{Parser, Subcommand, ValueEnum};
 use rand::rngs::ThreadRng;
@@ -33,10 +31,14 @@ enum Game {
 enum BotT {
     /// Choose a valid move randomly
     Random,
-    /// Simulate mini-games with random moves
+    /// Only avoid moves that lose in the next turns
     Solver,
     /// Simulate mini-games with random moves
     Rollout,
+    /// Monte Carlo tree search
+    Mcts,
+    /// Minimax search with the default heuristic of each game
+    Minimax,
 }
 
 impl Display for BotT {
@@ -45,11 +47,13 @@ impl Display for BotT {
             Self::Random => write!(f, "random"),
             Self::Solver => write!(f, "solver"),
             Self::Rollout => write!(f, "rollout"),
+            Self::Mcts => write!(f, "mcts"),
+            Self::Minimax => write!(f, "minimax"),
         }
     }
 }
 
-/// Simple program to greet a person
+/// Run matches between bots. Use tafl_arena to compare the levels of the Hnefatafl bot.
 #[derive(Parser, Debug)]
 #[command(name = "BoardGame-rs")]
 #[command(version = "1.0")]
@@ -59,9 +63,17 @@ struct Args {
     #[arg(short, long, default_value_t = 2)]
     solver_depth: u32,
 
-    /// Depth of search in the solver bot
+    /// Number of simulations in the rollout bot
     #[arg(short, long, default_value_t = 10)]
     rollouts: u32,
+
+    /// Number of iterations in the mcts bot
+    #[arg(short, long, default_value_t = 1000)]
+    mcts_iterations: u64,
+
+    /// Depth of search in the minimax bot
+    #[arg(long, default_value_t = 2)]
+    minimax_depth: u32,
 
     /// Parallel threads in benchmark mode
     #[arg(short, long)]
@@ -118,7 +130,7 @@ impl Game {
     fn board(&self) -> AnyBoard {
         match self {
             Self::Onitama => AnyBoard::Onitama(OnitamaBoard::new()),
-            Self::Hnefatafl => AnyBoard::Hnefetafl(TaflBoard::new()),
+            Self::Hnefatafl => AnyBoard::Hnefatafl(TaflBoard::new()),
             Self::TicTacToe => AnyBoard::TicTacToe(TTTBoard::default()),
             Self::Connect4 => AnyBoard::Connect4(Connect4::default()),
         }
@@ -126,50 +138,53 @@ impl Game {
 }
 
 impl Args {
-    fn bot(&self, kind: BotT) -> Box<dyn Bot<AnyBoard>> {
+    fn bot(&self, kind: BotT) -> AnyBot {
+        let rng = thread_rng();
         match kind {
-            BotT::Random => Box::new(RandomBot::new(thread_rng())),
-            BotT::Solver => Box::new(SolverBot::new(self.solver_depth, thread_rng())),
-            BotT::Rollout => Box::new(RolloutBot::new(self.rollouts, thread_rng())),
+            BotT::Random => AnyBot::Random(RandomBot::new(rng)),
+            BotT::Solver => AnyBot::Solver(SolverBot::new(self.solver_depth, rng)),
+            BotT::Rollout => AnyBot::Rollout(RolloutBot::new(self.rollouts, rng)),
+            BotT::Mcts => AnyBot::Mcts(MCTSBot::new(self.mcts_iterations, 2.0, rng)),
+            BotT::Minimax => AnyBot::Minimax(MiniMaxBot::new(self.minimax_depth, AnyHeuristic::default(), rng)),
         }
     }
 
     fn run_match(&self, game: Game, bot1: BotT, bot2: BotT, num_games: u32, swap: bool) {
-        let solver_bot = || solver_bot(self.solver_depth);
-        let rollout_bot = || rollout_bot(self.rollouts);
-
-        macro_rules! run {
-            ($new:expr, $bot1:expr, $bot2:expr) => {{
-                let cores = self.cores;
-                let outcome = bot_game::run($new, $bot1, $bot2, num_games, swap, cores, |_, _| ());
-                println!("{:?}", outcome);
-            }};
-        };
-        macro_rules! match_bot {
-            ($new:expr) => {{
-                match (bot1, bot2) {
-                    (BotT::Random, BotT::Random) => run!($new, random_bot(), random_bot()),
-                    (BotT::Solver, BotT::Solver) => run!($new, solver_bot(), solver_bot()),
-                    (BotT::Rollout, BotT::Rollout) => run!($new, rollout_bot(), rollout_bot()),
-                    (BotT::Random, BotT::Solver) => run!($new, random_bot(), solver_bot()),
-                    (BotT::Solver, BotT::Random) => run!($new, solver_bot(), random_bot()),
-                    (BotT::Rollout, BotT::Random) => run!($new, rollout_bot(), random_bot()),
-                    (BotT::Rollout, BotT::Solver) => run!($new, rollout_bot(), solver_bot()),
-                    (BotT::Random, BotT::Rollout) => run!($new, random_bot(), rollout_bot()),
-                    (BotT::Solver, BotT::Rollout) => run!($new, solver_bot(), rollout_bot()),
-                }
-            }};
-        }
-
         println!("Running bench: {:?} ({} vs {})", game, bot1, bot2);
-        match game {
-            Game::Onitama => match_bot!(OnitamaBoard::new),
-            Game::Hnefatafl => match_bot!(copenhagen),
-            Game::TicTacToe => match_bot!(TTTBoard::default),
-            Game::Connect4 => match_bot!(Connect4::default),
-        };
+        let result = bot_game::run(
+            || game.board(),
+            || self.bot(bot1),
+            || self.bot(bot2),
+            num_games,
+            swap,
+            self.cores,
+            |_, _| (),
+        );
+        println!("{:?}", result);
     }
 }
+
+#[derive(Debug)]
+enum AnyBot {
+    Random(RandomBot<ThreadRng>),
+    Solver(SolverBot<ThreadRng>),
+    Rollout(RolloutBot<ThreadRng>),
+    Mcts(MCTSBot<ThreadRng>),
+    Minimax(MiniMaxBot<AnyBoard, AnyHeuristic, ThreadRng>),
+}
+
+impl Bot<AnyBoard> for AnyBot {
+    fn select_move(&mut self, board: &AnyBoard) -> Result<<AnyBoard as Board>::Move, BoardDone> {
+        match self {
+            Self::Random(bot) => bot.select_move(board),
+            Self::Solver(bot) => bot.select_move(board),
+            Self::Rollout(bot) => bot.select_move(board),
+            Self::Mcts(bot) => bot.select_move(board),
+            Self::Minimax(bot) => bot.select_move(board),
+        }
+    }
+}
+
 fn main() {
     let args: Args = Args::parse();
 
@@ -202,33 +217,9 @@ fn main() {
     };
 }
 
-fn random_bot() -> impl Fn() -> RandomBot<ThreadRng> {
-    || RandomBot::new(rand::thread_rng())
-}
-
-fn solver_bot(depth: u32) -> impl Fn() -> SolverBot<ThreadRng> {
-    move || SolverBot::new(depth, rand::thread_rng())
-}
-
-fn rollout_bot(rollouts: u32) -> impl Fn() -> RolloutBot<ThreadRng> {
-    move || RolloutBot::new(rollouts, rand::thread_rng())
-}
-
-fn minimax_bot<B: Board, H: Heuristic<B> + Clone>(
-    heuristic: H,
-    depth: u32,
-) -> impl Fn() -> MiniMaxBot<B, H, ThreadRng> {
-    move || MiniMaxBot::new(depth, heuristic.clone(), rand::thread_rng())
-}
-
-fn animate<B: Board>(
-    mut board: B,
-    mut bot1: Box<dyn Bot<B>>,
-    mut bot2: Box<dyn Bot<B>>,
-    duration: usize,
-) -> Option<Outcome> {
-    fn step<B: Board>(bot: &mut Box<dyn Bot<B>>, board: &mut B, duration: usize) -> Option<Outcome> {
-        match bot.select_move(&board) {
+fn animate<B: Board>(mut board: B, mut bot1: impl Bot<B>, mut bot2: impl Bot<B>, duration: usize) -> Option<Outcome> {
+    fn step<B: Board>(bot: &mut impl Bot<B>, board: &mut B, duration: usize) -> Option<Outcome> {
+        match bot.select_move(board) {
             Err(_) => board.outcome(),
             Ok(mv) => {
                 let _ = board.play(mv);

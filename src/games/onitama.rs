@@ -17,7 +17,8 @@ use crate::{
 
 type Coord = Coord5;
 type Direction = Orthogonal;
-type Move = Either<Action, Action>;
+/// Play with the left or with the right card.
+pub type Move = Either<Action, Action>;
 
 const MASTER_A: Piece = Piece {
     side: Player::A,
@@ -48,10 +49,13 @@ pub struct OnitamaBoard {
     extra_card: Card,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Action {
-    piece_location: Coord,
-    card_action: usize,
+/// What to do with one of the cards in the hand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Action {
+    /// Move a piece using one of the actions of the card.
+    Play { piece_location: Coord, card_action: usize },
+    /// Only exchange the card. It is available when the player cannot move any piece.
+    Pass,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,7 +176,8 @@ impl Card {
         for (i, (x, y)) in self.actions.iter().enumerate() {
             data[(y + y0) as usize][(x + x0) as usize] = ('1' as u8 + (i as u8)) as char;
         }
-        data.iter().map(|vec| vec.into_iter().collect()).collect()
+        // The top row comes first, like in the grid
+        data.iter().rev().map(|vec| vec.into_iter().collect()).collect()
     }
 }
 
@@ -212,43 +217,37 @@ impl OnitamaBoard {
         }
     }
 
-    fn is_available_action_for_card(&self, action: Action, card: &Card) -> Result<bool, crate::board::BoardDone> {
-        // Player must own piece
-        match self.grid[action.piece_location] {
-            None => return Ok(false),
-            Some(Piece { kind: _, side }) if side != self.player => return Ok(false),
-            _ => (),
+    /// Destination of the piece, if it is possible to use it with the given card.
+    fn destination(&self, piece_location: Coord, card_action: usize, card: &Card) -> Option<Coord> {
+        let is_owned = |coord: Coord| self.grid[coord].map_or(false, |piece| piece.side == self.player);
+        if !is_owned(piece_location) {
+            return None;
         }
-
-        // Destination must be valid
-        let destination = match card.action(action.card_action, self.player == Player::B) {
-            None => return Ok(false),
-            Some((x, y)) => action.piece_location.translate_xy(x, y),
-        };
-
-        // Destination must be empty...
-        let piece = match destination {
-            None => return Ok(true),
-            Some(coord) => self.grid[coord],
-        };
-
-        // .. or have a piece from a rival player
-        match piece {
-            None => return Ok(false),
-            Some(Piece { kind: _, side }) => Ok(side != self.player),
-        }
+        let (x, y) = card.action(card_action, self.player == Player::B)?;
+        piece_location.translate_xy(x, y).filter(|&coord| !is_owned(coord))
     }
 
-    fn play_card(&mut self, action: Action, card: &Card) -> Result<(), PlayError> {
-        if let Some((x, y)) = card.action(action.card_action, self.player == Player::B) {
-            let piece = self.grid[action.piece_location];
-            let destination = action.piece_location.translate_xy(x, y).unwrap();
-            self.grid[action.piece_location] = None;
-            self.grid[destination] = piece;
-            Ok(())
-        } else {
-            Err(PlayError::UnavailableMove)
+    /// All moves that use a piece. The player must pass if there is none.
+    fn piece_moves(&self) -> Vec<Move> {
+        let hand = self.hand();
+        let cards = [
+            (&hand.left, Either::Left as fn(Action) -> Move),
+            (&hand.right, Either::Right as fn(Action) -> Move),
+        ];
+        let mut moves = vec![];
+        for piece_location in Coord::all() {
+            for (card, wrapper) in cards {
+                for card_action in 0..card.actions.len() {
+                    if self.destination(piece_location, card_action, card).is_some() {
+                        moves.push(wrapper(Action::Play {
+                            piece_location,
+                            card_action,
+                        }));
+                    }
+                }
+            }
         }
+        moves
     }
 }
 
@@ -259,26 +258,36 @@ impl Board for OnitamaBoard {
         self.player
     }
 
-    fn is_available_move(&self, mv: Self::Move) -> Result<bool, crate::board::BoardDone> {
-        match mv {
-            Either::Left(action) => self.is_available_action_for_card(action, &self.hand().left),
-            Either::Right(action) => self.is_available_action_for_card(action, &self.hand().right),
-        }
+    fn is_available_move(&self, mv: Self::Move) -> Result<bool, BoardDone> {
+        self.check_done()?;
+        let card = match mv {
+            Either::Left(_) => &self.hand().left,
+            Either::Right(_) => &self.hand().right,
+        };
+        Ok(match mv.into_inner() {
+            Action::Play {
+                piece_location,
+                card_action,
+            } => self.destination(piece_location, card_action, card).is_some(),
+            Action::Pass => self.piece_moves().is_empty(),
+        })
     }
 
     fn play(&mut self, mv: Self::Move) -> Result<(), PlayError> {
-        let used_card;
-        match mv {
-            Either::Left(action) => {
-                used_card = self.hand().left.clone();
-                self.play_card(action, &used_card)?;
-                self.hand_mut().left = self.extra_card.clone();
-            }
-            Either::Right(action) => {
-                used_card = self.hand().right.clone();
-                self.play_card(action, &used_card)?;
-                self.hand_mut().right = self.extra_card.clone();
-            }
+        self.check_can_play(mv)?;
+
+        let new_card = self.extra_card.clone();
+        let used_card = match mv {
+            Either::Left(_) => std::mem::replace(&mut self.hand_mut().left, new_card),
+            Either::Right(_) => std::mem::replace(&mut self.hand_mut().right, new_card),
+        };
+        if let Action::Play {
+            piece_location,
+            card_action,
+        } = mv.into_inner()
+        {
+            let destination = self.destination(piece_location, card_action, &used_card).unwrap();
+            self.grid[destination] = self.grid[piece_location].take();
         }
         self.extra_card = used_card;
         self.player = self.player.other();
@@ -313,55 +322,13 @@ impl<'a> InternalIterator for AvailableMovesIterator<'a, OnitamaBoard> {
     where
         F: FnMut(Self::Item) -> std::ops::ControlFlow<R>,
     {
-        let board = self.board();
-
-        fn left(x: Action) -> Move {
-            Either::Left(x)
+        let moves = self.board().piece_moves();
+        if moves.is_empty() {
+            f(Either::Left(Action::Pass))?;
+            f(Either::Right(Action::Pass))?;
         }
-
-        fn right(x: Action) -> Move {
-            Either::Right(x)
-        }
-
-        fn flip(pair: &(isize, isize)) -> (isize, isize) {
-            (-pair.0, -pair.1)
-        }
-
-        fn dont_flip(pair: &(isize, isize)) -> (isize, isize) {
-            (pair.0, pair.1)
-        }
-
-        let local_move = if self.board().player == Player::A {
-            dont_flip
-        } else {
-            flip
-        };
-        let left = left as fn(x: Action) -> Move;
-        let right = right as fn(x: Action) -> Move;
-
-        for (piece_location, piece) in board.grid.items() {
-            if piece.filter(|p| p.side == board.player).is_none() {
-                continue;
-            }
-
-            let hand = board.hand();
-            for (card, wrapper) in [(&hand.left, left), (&hand.right, right)] {
-                for (card_action, (x, y)) in card.actions.iter().map(local_move).enumerate() {
-                    match piece_location.translate_xy(x, y) {
-                        None => continue,
-                        Some(destination) => {
-                            let piece = board.grid[destination];
-                            let is_valid = piece.is_none() || piece.unwrap().side != board.player;
-                            if is_valid {
-                                f(wrapper(Action {
-                                    piece_location,
-                                    card_action,
-                                }))?;
-                            }
-                        }
-                    }
-                }
-            }
+        for mv in moves {
+            f(mv)?;
         }
         ControlFlow::Continue(())
     }
@@ -378,7 +345,13 @@ impl Display for OnitamaBoard {
 
 impl Display for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}->{}", self.piece_location, self.card_action)
+        match self {
+            Self::Play {
+                piece_location,
+                card_action,
+            } => write!(f, "{}->{}", piece_location, card_action),
+            Self::Pass => write!(f, "pass"),
+        }
     }
 }
 
@@ -454,10 +427,91 @@ static DECK: Lazy<[Card; 16]> = {
 mod test {
     use super::*;
 
+    /// Each player has a Tiger and a Crab, so moves are easy to predict.
+    fn board(grid: SquareGrid<Option<Piece>, 5>) -> OnitamaBoard {
+        let tiger = card("Tiger", &[(0, 2), (0, -1)], Player::B);
+        let crab = card("Crab", &[(-2, 0), (0, 1), (2, 0)], Player::B);
+        OnitamaBoard {
+            grid,
+            player: Player::A,
+            hand_a: Hand::new(tiger.clone(), crab.clone()),
+            hand_b: Hand::new(tiger, crab.clone()),
+            extra_card: crab,
+        }
+    }
+
+    fn play(x: usize, y: usize, card_action: usize) -> Action {
+        Action::Play {
+            piece_location: xy(x, y),
+            card_action,
+        }
+    }
+
     #[test]
-    fn create_board() {
-        let board = OnitamaBoard::new();
-        println!("{}", board.grid);
-        assert_eq!(1, 2);
+    fn initial_position() {
+        let grid = OnitamaBoard::new().grid;
+        let count = |piece| grid.items().filter(|(_, p)| *p == Some(piece)).count();
+        assert_eq!((count(STUDENT_A), count(STUDENT_B)), (4, 4));
+        assert_eq!(grid[xy(2, 0)], Some(MASTER_A));
+        assert_eq!(grid[xy(2, 4)], Some(MASTER_B));
+    }
+
+    #[test]
+    fn only_moves_to_empty_or_enemy_cells_inside_the_board() {
+        let board = board(OnitamaBoard::new().grid);
+        let available = |mv| board.is_available_move(mv).unwrap();
+        assert!(available(Either::Left(play(0, 0, 0))), "empty destination");
+        assert!(!available(Either::Left(play(0, 0, 1))), "outside of the board");
+        assert!(!available(Either::Right(play(0, 0, 2))), "own piece in the destination");
+        assert!(!available(Either::Left(play(0, 4, 1))), "piece of the other player");
+        assert!(
+            !available(Either::Left(play(0, 0, 9))),
+            "card does not have this action"
+        );
+        assert!(
+            !available(Either::Left(Action::Pass)),
+            "can only pass without other moves"
+        );
+    }
+
+    #[test]
+    fn used_card_is_exchanged() {
+        let mut board = board(OnitamaBoard::new().grid);
+        board.play(Either::Left(play(0, 0, 0))).unwrap();
+        assert_eq!(board.hand_a.left.title, "Crab");
+        assert_eq!(board.extra_card.title, "Tiger");
+        assert_eq!(board.next_player(), Player::B);
+    }
+
+    #[test]
+    fn capturing_the_master_wins() {
+        let mut grid = SquareGrid::new(None);
+        grid[xy(0, 0)] = Some(MASTER_A);
+        grid[xy(3, 1)] = Some(STUDENT_A);
+        grid[xy(3, 3)] = Some(MASTER_B);
+        let mut board = board(grid);
+        board.play(Either::Left(play(3, 1, 0))).unwrap();
+        assert_eq!(board.outcome(), Some(Outcome::WonBy(Player::A)));
+        assert_eq!(board.play(Either::Left(play(3, 3, 0))), Err(PlayError::BoardDone));
+    }
+
+    #[test]
+    fn must_pass_when_no_piece_can_move() {
+        let mut grid = SquareGrid::new(None);
+        grid[xy(0, 4)] = Some(MASTER_A);
+        grid[xy(2, 4)] = Some(STUDENT_A);
+        grid[xy(4, 4)] = Some(STUDENT_A);
+        grid[xy(0, 3)] = Some(STUDENT_A);
+        grid[xy(2, 3)] = Some(STUDENT_A);
+        grid[xy(4, 0)] = Some(MASTER_B);
+        let mut board = board(grid);
+        board.hand_a.left = card("Up", &[(0, 1)], Player::A);
+        board.hand_a.right = card("Far", &[(0, 2)], Player::A);
+
+        let moves: Vec<_> = board.available_moves().unwrap().collect();
+        assert_eq!(moves, vec![Either::Left(Action::Pass), Either::Right(Action::Pass)]);
+        board.play(moves[0]).unwrap();
+        assert_eq!(board.extra_card.title, "Up");
+        assert_eq!(board.next_player(), Player::B);
     }
 }

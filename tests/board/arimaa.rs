@@ -3,7 +3,7 @@ use std::str::FromStr;
 use arimaa_engine_step::Action;
 use internal_iterator::InternalIterator;
 
-use board_game::board::{Board, BoardMoves, Outcome, Player};
+use board_game::board::{Board, Outcome, Player};
 use board_game::games::arimaa::ArimaaBoard;
 
 use crate::board::board_test_main;

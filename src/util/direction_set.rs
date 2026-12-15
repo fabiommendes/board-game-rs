@@ -1,4 +1,5 @@
-use super::direction::Direction;
+use super::bits::BitIter;
+use super::direction::{Direction, Directional};
 
 /// A set of directions stored internally as a bitmask
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -43,7 +44,7 @@ impl DirectionSet {
     pub fn insert(&mut self, direction: impl Into<Direction>) {
         match self {
             DirectionSet::Mask(bitmask) => {
-                *bitmask = Self::mask(direction.into());
+                *bitmask |= Self::mask(direction.into());
             }
         }
     }
@@ -55,10 +56,10 @@ impl DirectionSet {
     }
 }
 
+/// Iterate over the directions of a [DirectionSet] clockwise, starting from north.
 #[derive(Debug)]
 pub struct DirectionSetIter {
-    set: DirectionSet,
-    index: u8,
+    bits: BitIter<u8>,
 }
 
 impl IntoIterator for DirectionSet {
@@ -66,7 +67,10 @@ impl IntoIterator for DirectionSet {
     type IntoIter = DirectionSetIter;
 
     fn into_iter(self) -> Self::IntoIter {
-        DirectionSetIter { set: self, index: 1 }
+        let DirectionSet::Mask(bitmask) = self;
+        DirectionSetIter {
+            bits: BitIter::new(bitmask),
+        }
     }
 }
 
@@ -74,25 +78,6 @@ impl Iterator for DirectionSetIter {
     type Item = Direction;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let DirectionSet::Mask(bitmask) = self.set;
-
-        for _ in 0..4 {
-            if bitmask & self.index & 0b0001 != 0 {
-                self.index <<= 1;
-                return Some(Direction::N);
-            } else if bitmask & self.index & 0b0010 != 0 {
-                self.index <<= 1;
-                return Some(Direction::E);
-            } else if bitmask & self.index & 0b0100 != 0 {
-                self.index <<= 1;
-                return Some(Direction::S);
-            } else if bitmask & self.index & 0b1000 != 0 {
-                self.index <<= 1;
-                return Some(Direction::W);
-            }
-
-            self.index <<= 1;
-        }
-        return None;
+        self.bits.next().and_then(|index| Direction::clockwise().nth(index))
     }
 }

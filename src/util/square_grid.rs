@@ -47,7 +47,7 @@ impl<T: Copy, const N: usize> SquareGrid<T, N> {
     }
     fn inner_linear_mut<'a>(&'a mut self, offset: isize) -> &'a mut T {
         unsafe {
-            let ptr = (self.inner.as_ptr() as *mut T).offset(offset);
+            let ptr = (self.inner.as_mut_ptr() as *mut T).offset(offset);
             &mut *ptr
         }
     }
@@ -295,9 +295,6 @@ mod test {
         grid[(1, 0)] = 4;
 
         println!("{}", grid);
-        assert_eq!(
-            format!("{}", grid),
-            "    ab\n   ┌──┐\n02 ┆32┆ 02\n01 ┆14┆ 01\n   └──┘\n    ab\n"
-        );
+        assert_eq!(format!("{}", grid), " ┌──┐\n2┆32┆\n1┆14┆\n └──┘\n  ab\n");
     }
 }

@@ -75,6 +75,7 @@ pub trait Directional: Clone + Sync + Sized + Copy {
 
     /// Move a coordinate by the given number of steps in the current direction
     /// Return None if the result is outside bounds.
+    #[inline]
     fn translate<const X: usize, const Y: usize>(&self, coord: Coord<X, Y>, by: usize) -> Option<Coord<X, Y>> {
         let (x, y) = self.advance_by(by as isize);
         coord.translate_xy(x, y)
@@ -90,6 +91,7 @@ impl Directional for Orthogonal {
             .map(|n| unsafe { *(n as *const u8 as *const Self) })
     }
 
+    #[inline]
     fn translate<const X: usize, const Y: usize>(&self, coord: Coord<X, Y>, by: usize) -> Option<Coord<X, Y>> {
         let from_index = |index| unsafe { Coord::<X, Y>::from_index(index) };
         match self {
@@ -102,7 +104,7 @@ impl Directional for Orthogonal {
                 _ => None,
             },
             Orthogonal::Bottom => match (coord.index(), X * by) {
-                (n, delta) if n > delta => Some(from_index(n - delta)),
+                (n, delta) if n >= delta => Some(from_index(n - delta)),
                 _ => None,
             },
             Orthogonal::Left => match coord.x() {
@@ -168,6 +170,8 @@ mod test {
         assert_eq!(Orthogonal::Top.translate(pt, 5), None);
         assert_eq!(Orthogonal::Bottom.translate(pt, 0), Some(xy(2, 0)));
         assert_eq!(Orthogonal::Bottom.translate(pt, 1), None);
+        assert_eq!(Orthogonal::Bottom.translate(xy(0, 2), 2), Some(xy(0, 0)));
+        assert_eq!(Orthogonal::Bottom.translate(xy(0, 2), 3), None);
 
         assert_eq!(Direction::N.translate(pt, 1), pt.translate_xy(0, 1));
         assert_eq!(Direction::E.translate(pt, 1), pt.translate_xy(1, 0));

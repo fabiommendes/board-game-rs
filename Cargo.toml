@@ -19,7 +19,7 @@ game_ataxx = []
 game_oware = []
 game_connect4 = []
 game_hnefatafl = []
-game_onitama = []
+game_onitama = ["dep:once_cell"]
 game_go = ["dep:nohash-hasher", "dep:static_assertions", "dep:lazy_static"]
 game_all = [
     # "game_chess",
@@ -74,6 +74,26 @@ debug = true
 [[bin]]
 name = "bench"
 required-features = ["game_ataxx", "game_chess", "game_sttt"]
+
+[[bin]]
+name = "sttt"
+required-features = ["game_sttt"]
+
+[[bin]]
+name = "ttt"
+required-features = ["game_ttt"]
+
+[[bin]]
+name = "hnefatafl"
+required-features = ["game_hnefatafl"]
+
+[[bin]]
+name = "tafl"
+required-features = ["game_hnefatafl"]
+
+[[bin]]
+name = "tafl_arena"
+required-features = ["game_hnefatafl", "cli"]
 
 [[bin]]
 name = "go_split_perft"

@@ -141,7 +141,7 @@ impl<const X: usize, const Y: usize> InternalIterator for Tagged<IsOrthogonal, C
         // Vertical items
         let mut index = coord.index;
         for _ in 0..(Y - 1) {
-            index = (index + Y) % (X * Y);
+            index = (index + X) % (X * Y);
             f(new(index))?;
         }
 
@@ -173,21 +173,21 @@ impl<const X: usize, const Y: usize, P: Fn(Coord<X, Y>) -> bool> InternalIterato
 
         // Fill vertical items
         for idx in 1..(Y - y).max(1) {
-            let coord = new(index + idx * Y);
+            let coord = new(index + idx * X);
             if !pred(coord) {
                 break;
             }
             f(coord)?;
         }
         for idx in 0..y {
-            let coord = new(index - Y - idx * Y);
+            let coord = new(index - X - idx * X);
             if !pred(coord) {
                 break;
             }
             f(coord)?;
         }
 
-        // Fill vertical items
+        // Fill horizontal items
         for idx in 1..(X - x).max(1) {
             let coord = new(index + idx);
             if !pred(coord) {
