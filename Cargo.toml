@@ -1,13 +1,20 @@
 [package]
-name = "board-game"
-version = "0.8.2"
-authors = ["Karel Peeters <karel.peeters.leuven@gmail.com>"]
-description = "A board game abstraction and generic utilities around it."
+name = "board-game-tafl"
+version = "0.1.0"
+authors = ["Karel Peeters <karel.peeters.leuven@gmail.com>", "Fábio Macêdo Mendes"]
+description = "Fork of the board-game crate with Hnefatafl and other tafl games, and a bot to play them."
 license = "MIT OR Apache-2.0"
 edition = "2018"
-keywords = ["board", "ai", "ataxx", "sttt"]
+rust-version = "1.84"
+keywords = ["board", "ai", "tafl", "hnefatafl", "ataxx"]
 categories = ["algorithms", "games"]
-repository = "https://github.com/KarelPeeters/board-game-rs"
+repository = "https://github.com/fabiommendes/board-game-rs"
+readme = "Readme.md"
+include = ["/src", "/Readme.md", "/LICENSE-*"]
+
+# Same name of the original crate, to make it easy to switch between them
+[lib]
+name = "board_game"
 
 [features]
 cli = ["dep:clap"]

@@ -4,7 +4,6 @@
 #![allow(clippy::derived_hash_with_manual_eq)]
 #![allow(clippy::assertions_on_constants)]
 #![allow(clippy::new_without_default)]
-#![feature(try_blocks)]
 
 //! A [Board](crate::board::Board) abstraction for deterministic two player games.
 //! This allows for code to be generic over the actual game, so it only needs to written once.
@@ -23,6 +22,8 @@
 //! * [Oware](https://en.wikipedia.org/wiki/Oware) as [OwareBoard](crate::games::oware::OwareBoard).
 //! * [Connect4](https://en.wikipedia.org/wiki/Connect_Four) as [Connect4](crate::games::connect4::Connect4).
 //! * [Tic Tac Toe](https://en.wikipedia.org/wiki/Tic-tac-toe) as [TTTBoard](crate::games::ttt::TTTBoard).
+//! * [Hnefatafl](https://en.wikipedia.org/wiki/Tafl_games) and other tafl games
+//!     as [TaflBoard](crate::games::hnefatafl::TaflBoard), with a specialized bot: [TaflBot](crate::ai::tafl::TaflBot).
 //!
 //! Most game implementations are heavily optimized, using bitboards or other techniques where appropriate.
 //!
@@ -96,7 +97,7 @@
 //! ## Cargo features
 //!
 //! Each game has a separate cargo feature, and there's a `game_all` default feature that enables all games.
-//! See [the docs](https://docs.rs/crate/board-game/latest/features) for a full list.
+//! See [the docs](https://docs.rs/crate/board-game-tafl/latest/features) for a full list.
 
 // export used game crates
 
