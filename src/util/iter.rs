@@ -1,4 +1,4 @@
-use std::ops::ControlFlow;
+use std::{marker::PhantomData, ops::ControlFlow};
 
 use internal_iterator::InternalIterator;
 
@@ -38,7 +38,7 @@ pub struct PureMap<I, F> {
 pub trait IterExt: Iterator {
     /// Pure version of [Iterator::map] that assumes the mapping function does not have side effects.
     /// This means that implemented functions (like [Self::count], [Self::nth], ...) are allowed to skip calling the mapping function if possible.
-    /// [Iterator::map] already does this do some extend, but only for a limited set of functions.
+    /// [Iterator::map] already does this to some extend, but only for a limited set of functions.
     fn pure_map<B, F: Fn(Self::Item) -> B>(self, f: F) -> PureMap<Self, F>
     where
         Self: Sized,
@@ -82,5 +82,37 @@ impl<I: Iterator, B, F: Fn(I::Item) -> B> Iterator for PureMap<I, F> {
 impl<I: ExactSizeIterator, B, F: Fn(I::Item) -> B> ExactSizeIterator for PureMap<I, F> {
     fn len(&self) -> usize {
         self.inner.len()
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Tagged<Tag, Data> {
+    pub inner: Data,
+    tag: PhantomData<Tag>,
+}
+
+impl<Tag, Data> Tagged<Tag, Data> {
+    pub fn new(data: Data) -> Self {
+        Self {
+            inner: data,
+            tag: Default::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TaggedCtrl<Tag, Data, F> {
+    pub inner: Data,
+    pub func: F,
+    tag: PhantomData<Tag>,
+}
+
+impl<Tag, Data, F: Fn(Data) -> bool> TaggedCtrl<Tag, Data, F> {
+    pub fn new(data: Data, f: F) -> Self {
+        Self {
+            inner: data,
+            func: f,
+            tag: Default::default(),
+        }
     }
 }

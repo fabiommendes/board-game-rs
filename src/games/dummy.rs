@@ -25,10 +25,11 @@
 use std::fmt;
 use std::str::FromStr;
 
+use internal_iterator::InternalIterator;
 use nom::error::Error;
 use nom::Finish;
 
-use crate::board::{Alternating, Board, BoardDone, BoardMoves, Outcome, PlayError, Player};
+use crate::board::{Alternating, Board, BoardDone, Outcome, PlayError, Player};
 use crate::impl_unit_symmetry_board;
 use crate::util::iter::ClonableInternal;
 
@@ -150,23 +151,8 @@ impl Board for DummyGame {
     fn can_lose_after_move() -> bool {
         true
     }
-}
 
-// TODO maybe add a version of DummyGame that's not alternating?
-impl Alternating for DummyGame {}
-
-impl_unit_symmetry_board!(DummyGame);
-
-impl<'a> BoardMoves<'a, DummyGame> for DummyGame {
-    type AllMovesIterator = ClonableInternal<std::ops::RangeFrom<usize>>;
-    type AvailableMovesIterator = ClonableInternal<std::ops::Range<usize>>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        //TODO questionable, maybe we could take &self here and base us on that?
-        ClonableInternal::new(0..)
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
         if let Tree::Node(boards) = &self.state {
             Ok(ClonableInternal::new(0..boards.len()))
         } else {
@@ -174,3 +160,8 @@ impl<'a> BoardMoves<'a, DummyGame> for DummyGame {
         }
     }
 }
+
+// TODO maybe add a version of DummyGame that's not alternating?
+impl Alternating for DummyGame {}
+
+impl_unit_symmetry_board!(DummyGame);

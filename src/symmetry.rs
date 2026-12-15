@@ -7,6 +7,7 @@ use rand::seq::SliceRandom;
 use rand::Rng;
 
 use crate::util::coord::Coord;
+use crate::util::square_grid::SquareGrid;
 
 /// The symmetry group associated with a Board. An instance of this group maps a board and moves such that everything
 /// about the board and its state is invariant under this mapping.
@@ -121,10 +122,20 @@ impl D4Symmetry {
         (x, y)
     }
 
-    pub fn map_coord<const X: u8, const Y: u8>(self, coord: Coord<X, Y>, size: u8) -> Coord<X, Y> {
+    pub fn map_coord<const X: usize, const Y: usize>(self, coord: Coord<X, Y>, size: usize) -> Coord<X, Y> {
         assert!(size <= X && size <= Y);
         let (x, y) = self.map_xy(coord.x(), coord.y(), size);
         Coord::from_xy(x, y)
+    }
+
+    pub fn map_square_grid<const N: usize, T: Copy>(self, grid: &SquareGrid<T, N>) -> SquareGrid<T, N> {
+        let mut new_grid = grid.clone();
+
+        for (coord, value) in grid.items() {
+            let new_coord = self.map_coord(coord, N);
+            new_grid[new_coord] = value;
+        }
+        new_grid
     }
 }
 

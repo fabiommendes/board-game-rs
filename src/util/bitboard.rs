@@ -63,7 +63,7 @@ impl BitBoard8 {
 
     #[must_use]
     pub fn get_nth(self, index: u32) -> Coord8 {
-        Coord8::from_index(get_nth_set_bit(self.0, index))
+        unsafe { Coord8::from_index(get_nth_set_bit(self.0, index)) }
     }
 
     #[must_use]
@@ -181,10 +181,10 @@ impl BitBoard8 {
 
 impl IntoIterator for BitBoard8 {
     type Item = Coord8;
-    type IntoIter = PureMap<BitIter<u64>, fn(u8) -> Coord8>;
+    type IntoIter = PureMap<BitIter<u64>, fn(usize) -> Coord8>;
 
     fn into_iter(self) -> Self::IntoIter {
-        BitIter::new(self.0).pure_map(Coord8::from_index)
+        BitIter::new(self.0).pure_map(|index| unsafe { Coord8::from_index(index) })
     }
 }
 

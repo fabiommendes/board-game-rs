@@ -10,6 +10,7 @@ categories = ["algorithms", "games"]
 repository = "https://github.com/KarelPeeters/board-game-rs"
 
 [features]
+cli = ["dep:clap"]
 game_chess = ["dep:chess"]
 game_arimaa = ["dep:arimaa_engine_step", "dep:once_cell"]
 game_sttt = []
@@ -17,9 +18,11 @@ game_ttt = []
 game_ataxx = []
 game_oware = []
 game_connect4 = []
+game_hnefatafl = []
+game_onitama = []
 game_go = ["dep:nohash-hasher", "dep:static_assertions", "dep:lazy_static"]
 game_all = [
-    "game_chess",
+    # "game_chess",
     "game_arimaa",
     "game_sttt",
     "game_ttt",
@@ -27,9 +30,10 @@ game_all = [
     "game_go",
     "game_oware",
     "game_connect4",
+    "game_hnefatafl",
+    "game_onitama",
 ]
-
-default = ["game_all"]
+default = ["game_all", "cli"]
 
 [dependencies]
 rand = { version = "0.8.5", features = ["small_rng"] }
@@ -45,11 +49,12 @@ num_cpus = "1.15.0"
 # TODO the chess crate is heavy (and takes a long time to build, see below "temp fix"), maybe replace it with
 #  cozy-chess or shakmaty
 chess = { version = "3.2.0", optional = true }
-arimaa_engine_step = { version = "1.0.1", optional = true } # , path = "../arimaa-engine-step"
+arimaa_engine_step = { version = "1.0.1", optional = true }          # , path = "../arimaa-engine-step"
 once_cell = { version = "1.18.0", optional = true }
 lazy_static = { version = "1.4.0", optional = true }
 static_assertions = { version = "1.1.0", optional = true }
 nohash-hasher = { version = "0.2.0", optional = true }
+clap = { version = "4.5.4", optional = true, features = ["derive"] }
 
 # temporary fix until https://github.com/jordanbray/chess/pull/67 is merged
 [profile.dev.build-override]
@@ -73,3 +78,13 @@ required-features = ["game_ataxx", "game_chess", "game_sttt"]
 [[bin]]
 name = "go_split_perft"
 required-features = ["game_go"]
+
+[[bin]]
+name = "run_games"
+required-features = [
+    "game_hnefatafl",
+    "game_onitama",
+    "game_ttt",
+    "game_connect4",
+    "cli",
+]

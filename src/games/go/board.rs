@@ -7,9 +7,7 @@ use internal_iterator::InternalIterator;
 use nohash_hasher::IntSet;
 use rand::Rng;
 
-use crate::board::{
-    AllMovesIterator, AvailableMovesIterator, Board, BoardDone, BoardMoves, Outcome, PlayError, Player,
-};
+use crate::board::{AllMovesIterator, AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
 use crate::games::go::chains::Chains;
 use crate::games::go::tile::Tile;
 use crate::games::go::{PlacementKind, Rules, Territory, TileOccupied, Zobrist, GO_MAX_SIZE};
@@ -342,17 +340,8 @@ impl Board for GoBoard {
     fn can_lose_after_move() -> bool {
         true
     }
-}
 
-impl<'a> BoardMoves<'a, GoBoard> for GoBoard {
-    type AllMovesIterator = AllMovesIterator<GoBoard>;
-    type AvailableMovesIterator = AvailableMovesIterator<'a, GoBoard>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        AllMovesIterator::default()
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
         AvailableMovesIterator::new(self)
     }
 }

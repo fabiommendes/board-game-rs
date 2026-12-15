@@ -13,8 +13,8 @@ pub trait Bot<B: Board> {
     fn select_move(&mut self, board: &B) -> Result<B::Move, BoardDone>;
 }
 
-impl<B: Board, F: FnMut(&B) -> Result<B::Move, BoardDone>> Bot<B> for F {
-    fn select_move(&mut self, board: &B) -> Result<B::Move, BoardDone> {
-        self(board)
-    }
-}
+// impl<B: Board, F: FnMut(&B) -> Result<B::Move, BoardDone>> Bot<B> for F {
+//     fn select_move(&mut self, board: &B) -> Result<B::Move, BoardDone> {
+//         self(board)
+//     }
+// }

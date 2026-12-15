@@ -2,7 +2,7 @@ use std::fmt::{Display, Formatter};
 
 use rand::Rng;
 
-use crate::board::{Board, BoardDone, BoardMoves, BoardSymmetry, Outcome, PlayError, Player};
+use crate::board::{Board, BoardDone, BoardSymmetry, Outcome, PlayError, Player};
 
 /// A wrapper around an existing board that has the same behaviour,
 /// except that the outcome is a draw after a fixed number of moves has been played.
@@ -68,6 +68,13 @@ impl<B: Board> Board for MaxMovesBoard<B> {
     fn can_lose_after_move() -> bool {
         B::can_lose_after_move()
     }
+
+    fn available_moves(
+        &self,
+    ) -> Result<impl internal_iterator::InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        assert!(!self.is_done());
+        self.inner.available_moves()
+    }
 }
 
 impl<B: Board> BoardSymmetry<MaxMovesBoard<B>> for MaxMovesBoard<B> {
@@ -88,20 +95,6 @@ impl<B: Board> BoardSymmetry<MaxMovesBoard<B>> for MaxMovesBoard<B> {
 
     fn canonical_key(&self) -> Self::CanonicalKey {
         self.inner.canonical_key()
-    }
-}
-
-impl<'a, B: Board> BoardMoves<'a, MaxMovesBoard<B>> for MaxMovesBoard<B> {
-    type AllMovesIterator = <B as BoardMoves<'a, B>>::AllMovesIterator;
-    type AvailableMovesIterator = <B as BoardMoves<'a, B>>::AvailableMovesIterator;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        B::all_possible_moves()
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        assert!(!self.is_done());
-        self.inner.available_moves()
     }
 }
 

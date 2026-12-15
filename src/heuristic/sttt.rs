@@ -5,7 +5,7 @@ use crate::ai::solver::SolverHeuristic;
 use crate::board::Board;
 use crate::games::sttt::{Coord, STTTBoard};
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct STTTTileHeuristic {
     oo_factors: [i32; 3],
     macro_factor: i32,
@@ -79,7 +79,7 @@ impl Heuristic<STTTBoard> for STTTTileHeuristic {
 }
 
 impl STTTTileHeuristic {
-    fn oo_factor(&self, oo: u8) -> i32 {
+    fn oo_factor(&self, oo: usize) -> i32 {
         let index = match oo {
             1 | 3 | 5 | 7 => 0,
             0 | 2 | 6 | 8 => 1,

@@ -6,16 +6,12 @@ use internal_iterator::InternalIterator;
 use itertools::Itertools;
 use rand::Rng;
 
-use crate::board::{
-    AllMovesIterator, Alternating, AvailableMovesIterator, Board, BoardDone, BoardMoves, BoardSymmetry, Outcome,
-    PlayError, Player,
-};
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, BoardSymmetry, Outcome, PlayError, Player};
 use crate::symmetry::D4Symmetry;
 use crate::util::bits::{get_nth_set_bit, BitIter};
-use crate::util::iter::ClonableInternal;
 
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub struct Coord(u8);
+pub struct Coord(usize);
 
 #[derive(Clone, Eq, PartialEq, Hash)]
 pub struct STTTBoard {
@@ -51,12 +47,12 @@ impl STTTBoard {
         get_player(self.grids[coord.om() as usize], coord.os())
     }
 
-    pub fn macr(&self, om: u8) -> Option<Player> {
+    pub fn macr(&self, om: usize) -> Option<Player> {
         debug_assert!(om < 9);
         get_player(self.main_grid, om)
     }
 
-    pub fn is_macro_open(&self, om: u8) -> bool {
+    pub fn is_macro_open(&self, om: usize) -> bool {
         debug_assert!(om < 9);
         has_bit(self.macro_open, om)
     }
@@ -105,7 +101,7 @@ impl STTTBoard {
         self.macro_mask = self.calc_macro_mask(os);
     }
 
-    fn calc_macro_mask(&self, os: u8) -> u32 {
+    fn calc_macro_mask(&self, os: usize) -> u32 {
         if has_bit(self.macro_open, os) {
             1u32 << os
         } else {
@@ -178,6 +174,10 @@ impl Board for STTTBoard {
     fn can_lose_after_move() -> bool {
         false
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
 }
 
 impl Alternating for STTTBoard {}
@@ -212,30 +212,6 @@ impl BoardSymmetry<STTTBoard> for STTTBoard {
     }
 }
 
-impl<'a> BoardMoves<'a, STTTBoard> for STTTBoard {
-    type AllMovesIterator = ClonableInternal<CoordIter>;
-    type AvailableMovesIterator = AvailableMovesIterator<'a, STTTBoard>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        ClonableInternal::new(Coord::all())
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        AvailableMovesIterator::new(self)
-    }
-}
-
-impl InternalIterator for AllMovesIterator<STTTBoard> {
-    type Item = Coord;
-
-    fn try_for_each<R, F>(self, f: F) -> ControlFlow<R>
-    where
-        F: FnMut(Self::Item) -> ControlFlow<R>,
-    {
-        Coord::all().try_for_each(f)
-    }
-}
-
 impl<'a> InternalIterator for AvailableMovesIterator<'a, STTTBoard> {
     type Item = Coord;
 
@@ -247,12 +223,11 @@ impl<'a> InternalIterator for AvailableMovesIterator<'a, STTTBoard> {
                 f(Coord::from_oo(om, os))?;
             }
         }
-
         ControlFlow::Continue(())
     }
 }
 
-pub type CoordIter = std::iter::Map<std::ops::Range<u8>, fn(u8) -> Coord>;
+pub type CoordIter = std::iter::Map<std::ops::Range<usize>, fn(usize) -> Coord>;
 
 impl Coord {
     pub fn all() -> CoordIter {
@@ -263,43 +238,43 @@ impl Coord {
         (0..81).map(|i| Self::from_xy(i % 9, i / 9))
     }
 
-    pub fn from_oo(om: u8, os: u8) -> Coord {
+    pub fn from_oo(om: usize, os: usize) -> Coord {
         debug_assert!(om < 9);
         debug_assert!(os < 9);
         Coord(9 * om + os)
     }
 
-    pub fn from_o(o: u8) -> Coord {
+    pub fn from_o(o: usize) -> Coord {
         debug_assert!(o < 81);
         Coord(o)
     }
 
-    pub fn from_xy(x: u8, y: u8) -> Coord {
+    pub fn from_xy(x: usize, y: usize) -> Coord {
         debug_assert!(x < 9 && y < 9);
         Coord(((x / 3) + (y / 3) * 3) * 9 + ((x % 3) + (y % 3) * 3))
     }
 
-    pub fn om(self) -> u8 {
+    pub fn om(self) -> usize {
         self.0 / 9
     }
 
-    pub fn os(self) -> u8 {
+    pub fn os(self) -> usize {
         self.0 % 9
     }
 
-    pub fn o(self) -> u8 {
+    pub fn o(self) -> usize {
         9 * self.om() + self.os()
     }
 
-    pub fn yx(self) -> u8 {
+    pub fn yx(self) -> usize {
         9 * self.y() + self.x()
     }
 
-    pub fn x(self) -> u8 {
+    pub fn x(self) -> usize {
         (self.om() % 3) * 3 + (self.os() % 3)
     }
 
-    pub fn y(self) -> u8 {
+    pub fn y(self) -> usize {
         (self.om() / 3) * 3 + (self.os() / 3)
     }
 }
@@ -316,7 +291,7 @@ impl Display for Coord {
     }
 }
 
-fn map_oo(sym: D4Symmetry, oo: u8) -> u8 {
+fn map_oo(sym: D4Symmetry, oo: usize) -> usize {
     let (x, y) = sym.map_xy(oo % 3, oo / 3, 3);
     x + y * 3
 }
@@ -339,10 +314,10 @@ fn is_win_grid(grid: u32) -> bool {
         2155905152, 4286611584, 4210076288, 4293962368, 3435954304, 4291592320, 4277971584, 4294748800, 2863300736,
         4294635760, 4210731648, 4294638320, 4008607872, 4294897904, 4294967295, 4294967295,
     ];
-    has_bit(WIN_GRIDS[(grid / 32) as usize], (grid % 32) as u8)
+    has_bit(WIN_GRIDS[(grid / 32) as usize], (grid % 32) as usize)
 }
 
-fn has_bit(x: u32, i: u8) -> bool {
+fn has_bit(x: u32, i: usize) -> bool {
     ((x >> i) & 1) != 0
 }
 
@@ -354,7 +329,7 @@ fn compact_grid(grid: u32) -> u32 {
     (grid | grid >> 9) & STTTBoard::FULL_MASK
 }
 
-fn get_player(grid: u32, index: u8) -> Option<Player> {
+fn get_player(grid: u32, index: usize) -> Option<Player> {
     if has_bit(grid, index) {
         Some(Player::A)
     } else if has_bit(grid, index + 9) {
@@ -444,7 +419,7 @@ pub fn board_from_compact_string(s: &str) -> STTTBoard {
     let mut last_move = None;
 
     for (o, c) in s.chars().enumerate() {
-        let coord = Coord::from_o(o as u8);
+        let coord = Coord::from_o(o as usize);
         let (_, last, player) = symbol_to_tuple(c);
 
         if last {

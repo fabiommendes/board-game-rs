@@ -1,7 +1,6 @@
-use std::fmt::{Debug, Display, Formatter};
+use std::fmt::{Debug, Display};
 use std::hash::Hash;
 use std::marker::PhantomData;
-use std::ops::ControlFlow;
 
 use internal_iterator::InternalIterator;
 use rand::Rng;
@@ -43,10 +42,7 @@ pub enum PlayError {
 ///
 /// Additionally it can be useful to implement [Hash] for both the board and move types, some utility functions require those extra bounds.
 /// Do **not** implement [Copy] for the board, since the type is mutated by some of the functions and this can quickly lead to confusion.
-pub trait Board: 'static + Debug + Display + Clone + Eq + Send + Sync + BoardSymmetry<Self>
-where
-    for<'a> Self: BoardMoves<'a, Self>,
-{
+pub trait Board: 'static + Debug + Display + Clone + Eq + Send + Sync + BoardSymmetry<Self> {
     /// The type used to represent moves on this board.
     type Move: Debug + Display + Eq + Copy + Send + Sync;
 
@@ -122,9 +118,18 @@ where
 
     /// The same as `self.available_moves().map(|mv| self.clone_and_play(mv))`, but needs less error handling.
     /// Can be overridden for better performance by skipping the valid move check.
-    fn children(&self) -> Result<BoardChildrenIterator<Self>, BoardDone> {
-        BoardChildrenIterator::new(self)
+    fn children(&self) -> Result<impl InternalIterator<Item = (Self::Move, Self)>, BoardDone> {
+        let moves = self.available_moves()?;
+        Ok(moves.map(move |mv| {
+            let next = self.clone_and_play(mv).unwrap();
+            (mv, next)
+        }))
     }
+
+    /// Return an iterator over available moves, is always nonempty. No guarantees are made about the ordering except
+    /// that it stays consistent when the board is not modified.
+    /// Panics if this board is done.
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone>;
 }
 
 /// A marker trait for boards which guarantee that [Board::next_player] flips after a move is played.
@@ -134,23 +139,6 @@ pub trait Alternating {}
 pub trait AltBoard: Board + Alternating {}
 
 impl<B: Board + Alternating> AltBoard for B {}
-
-/// A helper trait to get the correct lifetimes for [BoardMoves::available_moves].
-/// This is a workaround to get generic associated types, See <https://github.com/rust-lang/rust/issues/44265>.
-pub trait BoardMoves<'a, B: Board> {
-    type AllMovesIterator: InternalIterator<Item = B::Move> + Clone;
-    type AvailableMovesIterator: InternalIterator<Item = B::Move> + Clone;
-
-    /// All theoretically possible moves, for any possible board.
-    /// Moves returned by `available_moves` will always be a subset of these moves.
-    /// The order of these moves does not need to match the order from `available_moves`.
-    fn all_possible_moves() -> Self::AllMovesIterator;
-
-    /// Return an iterator over available moves, is always nonempty. No guarantees are made about the ordering except
-    /// that it stays consistent when the board is not modified.
-    /// Panics if this board is done.
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone>;
-}
 
 /// Utility macro to implement [BoardSymmetry] for boards with [UnitSymmetry](crate::symmetry::UnitSymmetry).
 #[macro_export]
@@ -223,7 +211,7 @@ impl Player {
         }
     }
 
-    pub fn index(self) -> u8 {
+    pub fn index(self) -> usize {
         match self {
             Player::A => 0,
             Player::B => 1,
@@ -262,14 +250,6 @@ pub struct AvailableMovesIterator<'a, B: Board> {
     board: &'a B,
 }
 
-/// A helper struct function can be used to implement [InternalIterator] for [AvailableMovesIterator].
-/// based on [BoardMoves::all_possible_moves] and [Board::is_available_move].
-/// This may be a lot slower then directly generating the available moves.
-#[derive(Debug, Clone)]
-pub struct BruteforceMoveIterator<'a, B: Board> {
-    board: &'a B,
-}
-
 impl<'a, B: Board> AvailableMovesIterator<'a, B> {
     pub fn new(board: &'a B) -> Result<Self, BoardDone> {
         board.check_done()?;
@@ -278,77 +258,6 @@ impl<'a, B: Board> AvailableMovesIterator<'a, B> {
 
     pub fn board(&self) -> &'a B {
         self.board
-    }
-}
-
-impl<'a, B: Board> BruteforceMoveIterator<'a, B> {
-    pub fn new(board: &'a B) -> Result<Self, BoardDone> {
-        board.check_done()?;
-        Ok(BruteforceMoveIterator { board })
-    }
-}
-
-impl<'a, B: Board> InternalIterator for BruteforceMoveIterator<'a, B> {
-    type Item = B::Move;
-
-    fn try_for_each<R, F>(self, mut f: F) -> ControlFlow<R>
-    where
-        F: FnMut(Self::Item) -> ControlFlow<R>,
-    {
-        B::all_possible_moves().try_for_each(|mv: B::Move| {
-            // we can unwrap here because the constructor has already checked that the board is not done
-            if self.board.is_available_move(mv).unwrap() {
-                f(mv)
-            } else {
-                ControlFlow::Continue(())
-            }
-        })
-    }
-}
-
-pub struct BoardChildrenIterator<'a, B: Board> {
-    board: &'a B,
-    available: <B as BoardMoves<'a, B>>::AvailableMovesIterator,
-}
-
-impl<'a, B: Board> BoardChildrenIterator<'a, B> {
-    pub fn new(board: &'a B) -> Result<Self, BoardDone> {
-        let available = board.available_moves()?;
-        Ok(BoardChildrenIterator { board, available })
-    }
-}
-
-impl<'a, B: Board> InternalIterator for BoardChildrenIterator<'a, B> {
-    type Item = (B::Move, B);
-
-    fn try_for_each<R, F>(self, f: F) -> ControlFlow<R>
-    where
-        F: FnMut(Self::Item) -> ControlFlow<R>,
-    {
-        let board = self.board;
-        self.available
-            .map(|mv: B::Move| (mv, board.clone_and_play(mv).unwrap()))
-            .try_for_each(f)
-    }
-}
-
-impl<'a, B: Board> Debug for BoardChildrenIterator<'a, B> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BoardChildrenIterator")
-            .field("board", self.board)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<'a, B: Board> Clone for BoardChildrenIterator<'a, B>
-where
-    <B as BoardMoves<'a, B>>::AvailableMovesIterator: Clone,
-{
-    fn clone(&self) -> Self {
-        BoardChildrenIterator {
-            board: self.board,
-            available: self.available.clone(),
-        }
     }
 }
 

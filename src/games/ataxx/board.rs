@@ -4,23 +4,20 @@ use std::ops::ControlFlow;
 use internal_iterator::InternalIterator;
 use rand::Rng;
 
-use crate::board::{
-    AllMovesIterator, Alternating, AvailableMovesIterator, Board, BoardDone, BoardMoves, BoardSymmetry, Outcome,
-    PlayError, Player,
-};
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, BoardSymmetry, Outcome, PlayError, Player};
 use crate::symmetry::D4Symmetry;
 use crate::util::bitboard::BitBoard8;
 use crate::util::coord::Coord8;
 
-pub const MAX_MOVES_SINCE_LAST_COPY: u8 = 100;
+pub const MAX_MOVES_SINCE_LAST_COPY: usize = 100;
 
 #[derive(Clone, Eq, PartialEq, Hash)]
 pub struct AtaxxBoard {
-    pub(super) size: u8,
+    pub(super) size: usize,
     pub(super) tiles_a: BitBoard8,
     pub(super) tiles_b: BitBoard8,
     pub(super) gaps: BitBoard8,
-    pub(super) moves_since_last_copy: u8,
+    pub(super) moves_since_last_copy: usize,
     pub(super) next_player: Player,
     pub(super) outcome: Option<Outcome>,
 }
@@ -39,14 +36,14 @@ impl Default for AtaxxBoard {
 }
 
 impl AtaxxBoard {
-    pub const MAX_SIZE: u8 = 8;
+    pub const MAX_SIZE: usize = 8;
 
     pub fn from_parts(
-        size: u8,
+        size: usize,
         tiles_a: BitBoard8,
         tiles_b: BitBoard8,
         gaps: BitBoard8,
-        moves_since_last_copy: u8,
+        moves_since_last_copy: usize,
         next_player: Player,
     ) -> Self {
         let mut result = AtaxxBoard {
@@ -63,7 +60,7 @@ impl AtaxxBoard {
         result
     }
 
-    pub fn diagonal(size: u8) -> Self {
+    pub fn diagonal(size: usize) -> Self {
         assert!(size <= Self::MAX_SIZE, "size {} is too large", size);
         assert!(size >= 2, "diagonal board is only possible with size > 2, got {}", size);
 
@@ -82,7 +79,7 @@ impl AtaxxBoard {
         }
     }
 
-    pub fn empty(size: u8) -> Self {
+    pub fn empty(size: usize) -> Self {
         assert!(size <= Self::MAX_SIZE, "size {} is too large", size);
         AtaxxBoard {
             size,
@@ -115,11 +112,11 @@ impl AtaxxBoard {
         None
     }
 
-    pub fn moves_since_last_copy(&self) -> u8 {
+    pub fn moves_since_last_copy(&self) -> usize {
         self.moves_since_last_copy
     }
 
-    pub fn size(&self) -> u8 {
+    pub fn size(&self) -> usize {
         self.size
     }
 
@@ -231,7 +228,7 @@ impl AtaxxBoard {
 }
 
 impl Move {
-    pub fn valid_for_size(self, size: u8) -> bool {
+    pub fn valid_for_size(self, size: usize) -> bool {
         match self {
             Move::Pass => true,
             Move::Copy { to } => to.valid_for_size(size),
@@ -350,6 +347,10 @@ impl Board for AtaxxBoard {
     fn can_lose_after_move() -> bool {
         true
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
 }
 
 impl Alternating for AtaxxBoard {}
@@ -385,39 +386,6 @@ impl BoardSymmetry<AtaxxBoard> for AtaxxBoard {
 
     fn canonical_key(&self) -> Self::CanonicalKey {
         (self.tiles_a.0, self.tiles_b.0, self.gaps.0)
-    }
-}
-
-impl<'a> BoardMoves<'a, AtaxxBoard> for AtaxxBoard {
-    type AllMovesIterator = AllMovesIterator<AtaxxBoard>;
-    type AvailableMovesIterator = AvailableMovesIterator<'a, AtaxxBoard>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        AllMovesIterator::default()
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        AvailableMovesIterator::new(self)
-    }
-}
-
-impl InternalIterator for AllMovesIterator<AtaxxBoard> {
-    type Item = Move;
-
-    fn try_for_each<R, F: FnMut(Self::Item) -> ControlFlow<R>>(self, mut f: F) -> ControlFlow<R> {
-        let full_board = BitBoard8::FULL_FOR_SIZE[AtaxxBoard::MAX_SIZE as usize];
-
-        f(Move::Pass)?;
-        for to in full_board {
-            f(Move::Copy { to })?;
-        }
-        for to in full_board {
-            for from in coord_to_ring(to) & full_board {
-                f(Move::Jump { from, to })?;
-            }
-        }
-
-        ControlFlow::Continue(())
     }
 }
 
@@ -478,7 +446,7 @@ impl InternalIterator for AvailableMovesIterator<'_, AtaxxBoard> {
 pub fn coord_to_ring(coord: Coord8) -> BitBoard8 {
     macro_rules! coord_to_ring_values {
         [$($index:literal),+] => {
-            [$(BitBoard8::coord(Coord8::from_index($index)).ring()),+]
+            [$(BitBoard8::coord(unsafe { Coord8::from_index($index) }).ring()),+]
         }
     }
     #[rustfmt::skip]

@@ -8,12 +8,21 @@ pub mod chess;
 pub mod connect4;
 #[cfg(feature = "game_go")]
 pub mod go;
+#[cfg(feature = "game_hnefatafl")]
+pub mod hnefatafl;
+#[cfg(feature = "game_onitama")]
+pub mod onitama;
 #[cfg(feature = "game_oware")]
 pub mod oware;
 #[cfg(feature = "game_sttt")]
 pub mod sttt;
 #[cfg(feature = "game_ttt")]
 pub mod ttt;
+
+#[cfg(feature = "game_ttt")]
+#[cfg(feature = "game_hnefatafl")]
+#[cfg(feature = "game_onitama")]
+pub mod anygame;
 
 pub mod dummy;
 pub mod max_length;

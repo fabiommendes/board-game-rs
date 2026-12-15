@@ -2,5 +2,9 @@
 pub mod ataxx;
 #[cfg(feature = "game_chess")]
 pub mod chess;
+#[cfg(feature = "game_hnefatafl")]
+pub mod hnefatafl;
+#[cfg(feature = "game_onitama")]
+pub mod onitama;
 #[cfg(feature = "game_sttt")]
 pub mod sttt;

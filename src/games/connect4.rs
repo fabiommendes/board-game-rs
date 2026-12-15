@@ -1,12 +1,11 @@
 use std::fmt::{Debug, Display, Formatter};
 use std::hash::{Hash, Hasher};
-use std::ops::Range;
+use std::ops::ControlFlow;
 
-use crate::board::{
-    Alternating, Board, BoardDone, BoardMoves, BoardSymmetry, BruteforceMoveIterator, Outcome, PlayError, Player,
-};
+use internal_iterator::InternalIterator;
+
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, BoardSymmetry, Outcome, PlayError, Player};
 use crate::symmetry::D1Symmetry;
-use crate::util::iter::ClonableInternal;
 
 /// The Connect4 game on a 7x6 board.
 ///
@@ -99,22 +98,30 @@ impl Board for Connect4 {
     fn can_lose_after_move() -> bool {
         false
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
+}
+
+impl<'a> InternalIterator for AvailableMovesIterator<'a, Connect4> {
+    type Item = <Connect4 as Board>::Move;
+
+    fn try_for_each<R, F>(self, mut f: F) -> std::ops::ControlFlow<R>
+    where
+        F: FnMut(Self::Item) -> std::ops::ControlFlow<R>,
+    {
+        for mv in 0..Connect4::WIDTH {
+            if self.board().is_available_move(mv) == Ok(true) {
+                f(mv)?;
+            }
+        }
+
+        ControlFlow::Continue(())
+    }
 }
 
 impl Alternating for Connect4 {}
-
-impl<'a> BoardMoves<'a, Connect4> for Connect4 {
-    type AllMovesIterator = ClonableInternal<Range<u8>>;
-    type AvailableMovesIterator = BruteforceMoveIterator<'a, Connect4>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        ClonableInternal::new(0..Self::WIDTH)
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        BruteforceMoveIterator::new(self)
-    }
-}
 
 impl BoardSymmetry<Connect4> for Connect4 {
     type Symmetry = D1Symmetry;

@@ -1,9 +1,11 @@
 use std::fmt::{Debug, Display, Formatter};
+use std::ops::ControlFlow;
 
-use crate::board::{Alternating, Board, BoardDone, BoardMoves, BruteforceMoveIterator, Outcome, PlayError, Player};
+use internal_iterator::InternalIterator;
+
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
 use crate::impl_unit_symmetry_board;
-use crate::util::coord::{Coord3, CoordAllIter};
-use crate::util::iter::ClonableInternal;
+use crate::util::coord::Coord3;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct TTTBoard {
@@ -58,7 +60,7 @@ impl Board for TTTBoard {
 
         let won = LINES.iter().any(|line| {
             line.iter().all(|&(lx, ly)| {
-                let li = Coord3::from_xy(lx as u8, ly as u8).index() as usize;
+                let li = Coord3::from_xy(lx as usize, ly as usize).index() as usize;
                 self.tiles[li] == Some(self.next_player)
             })
         });
@@ -83,24 +85,15 @@ impl Board for TTTBoard {
     fn can_lose_after_move() -> bool {
         false
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
 }
 
 impl Alternating for TTTBoard {}
 
 impl_unit_symmetry_board!(TTTBoard);
-
-impl<'a> BoardMoves<'a, TTTBoard> for TTTBoard {
-    type AllMovesIterator = ClonableInternal<CoordAllIter<Coord3>>;
-    type AvailableMovesIterator = BruteforceMoveIterator<'a, TTTBoard>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        ClonableInternal::new(Coord3::all())
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        BruteforceMoveIterator::new(self)
-    }
-}
 
 fn tile_to_char(tile: Option<Player>) -> char {
     match tile {
@@ -130,5 +123,21 @@ impl Display for TTTBoard {
 
         writeln!(f, "+---+")?;
         Ok(())
+    }
+}
+
+impl<'a> InternalIterator for AvailableMovesIterator<'a, TTTBoard> {
+    type Item = <TTTBoard as Board>::Move;
+
+    fn try_for_each<R, F>(self, mut f: F) -> std::ops::ControlFlow<R>
+    where
+        F: FnMut(Self::Item) -> std::ops::ControlFlow<R>,
+    {
+        for coord in Coord3::all() {
+            if self.board().is_available_move(coord) == Ok(true) {
+                f(coord)?;
+            }
+        }
+        ControlFlow::Continue(())
     }
 }

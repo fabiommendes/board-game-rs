@@ -7,9 +7,7 @@ use arimaa_engine_step::{Action, Direction, GameState, Piece, Square, Terminal};
 use internal_iterator::InternalIterator;
 use once_cell::sync::OnceCell;
 
-use crate::board::{
-    AllMovesIterator, AvailableMovesIterator, Board, BoardDone, BoardMoves, Outcome, PlayError, Player,
-};
+use crate::board::{AllMovesIterator, AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
 use crate::impl_unit_symmetry_board;
 use crate::util::bitboard::BitBoard8;
 
@@ -104,6 +102,10 @@ impl Board for ArimaaBoard {
     fn can_lose_after_move() -> bool {
         true
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
 }
 
 pub fn player_from_bool(player_bool: bool) -> Player {
@@ -117,19 +119,6 @@ pub fn player_to_bool(player: Player) -> bool {
     match player {
         Player::A => true,
         Player::B => false,
-    }
-}
-
-impl<'a> BoardMoves<'a, ArimaaBoard> for ArimaaBoard {
-    type AllMovesIterator = AllMovesIterator<ArimaaBoard>;
-    type AvailableMovesIterator = AvailableMovesIterator<'a, ArimaaBoard>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        AllMovesIterator::default()
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        AvailableMovesIterator::new(self)
     }
 }
 

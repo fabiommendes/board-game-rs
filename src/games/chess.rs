@@ -9,9 +9,7 @@ use chess::{BoardStatus, ChessMove, Color, File, MoveGen, Piece, Square};
 use internal_iterator::InternalIterator;
 use rand::Rng;
 
-use crate::board::{
-    AllMovesIterator, Alternating, AvailableMovesIterator, Board, BoardDone, BoardMoves, Outcome, PlayError, Player,
-};
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
 use crate::impl_unit_symmetry_board;
 use crate::util::bot_game::Replay;
 
@@ -275,43 +273,15 @@ impl Board for ChessBoard {
     fn can_lose_after_move() -> bool {
         false
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
 }
 
 impl Alternating for ChessBoard {}
 
 impl_unit_symmetry_board!(ChessBoard);
-
-impl<'a> BoardMoves<'a, ChessBoard> for ChessBoard {
-    type AllMovesIterator = AllMovesIterator<ChessBoard>;
-    type AvailableMovesIterator = AvailableMovesIterator<'a, ChessBoard>;
-
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        AllMovesIterator::default()
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        AvailableMovesIterator::new(self)
-    }
-}
-
-impl InternalIterator for AllMovesIterator<ChessBoard> {
-    type Item = ChessMove;
-
-    fn try_for_each<R, F: FnMut(Self::Item) -> ControlFlow<R>>(self, mut f: F) -> ControlFlow<R> {
-        //TODO we're yielding a *lot* of impossible moves here
-        for from in chess::ALL_SQUARES {
-            for to in chess::ALL_SQUARES {
-                f(ChessMove::new(from, to, None))?;
-
-                for piece in chess::PROMOTION_PIECES {
-                    f(ChessMove::new(from, to, Some(piece)))?;
-                }
-            }
-        }
-
-        ControlFlow::Continue(())
-    }
-}
 
 impl InternalIterator for AvailableMovesIterator<'_, ChessBoard> {
     type Item = ChessMove;

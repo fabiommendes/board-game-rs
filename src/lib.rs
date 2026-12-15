@@ -4,6 +4,7 @@
 #![allow(clippy::derived_hash_with_manual_eq)]
 #![allow(clippy::assertions_on_constants)]
 #![allow(clippy::new_without_default)]
+#![feature(try_blocks)]
 
 //! A [Board](crate::board::Board) abstraction for deterministic two player games.
 //! This allows for code to be generic over the actual game, so it only needs to written once.
@@ -115,7 +116,8 @@ pub mod ai;
 pub mod games;
 
 pub mod heuristic;
-
 pub mod util;
 
+#[cfg(feature = "cli")]
+pub mod cli;
 pub mod interface;

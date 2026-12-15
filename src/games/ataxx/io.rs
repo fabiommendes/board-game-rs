@@ -8,8 +8,8 @@ use crate::util::bitboard::BitBoard8;
 use crate::util::coord::Coord8;
 
 pub fn coord_to_uai(coord: Coord8) -> String {
-    let x = coord.x();
-    let y = coord.y();
+    let x = coord.x() as u8;
+    let y = coord.y() as u8;
     format!("{}{}", (b'a' + x) as char, y + 1)
 }
 
@@ -17,7 +17,7 @@ pub fn coord_from_uai(s: &str) -> Coord8 {
     assert_eq!(s.len(), 2);
     let x = s.as_bytes()[0] - b'a';
     let y = (s.as_bytes()[1] - b'0') - 1;
-    Coord8::from_xy(x, y)
+    Coord8::from_xy(x as usize, y as usize)
 }
 
 impl Debug for Move {
@@ -87,7 +87,7 @@ impl AtaxxBoard {
                 return Err(err("More rows than maximum board size"));
             }
 
-            let mut board = AtaxxBoard::empty(size as u8);
+            let mut board = AtaxxBoard::empty(size as usize);
             for (y, &line) in rows.iter().rev().enumerate().rev() {
                 let mut x = 0;
 
@@ -96,7 +96,7 @@ impl AtaxxBoard {
                         return Err(err("Too many columns for size"));
                     }
 
-                    let tile = BitBoard8::coord(Coord8::from_xy(x as u8, y as u8));
+                    let tile = BitBoard8::coord(Coord8::from_xy(x as usize, y as usize));
 
                     match c {
                         'x' => board.tiles_a |= tile,
@@ -123,7 +123,7 @@ impl AtaxxBoard {
             _ => return Err(err("Invalid next player")),
         };
 
-        board.moves_since_last_copy = half_str.parse::<u8>().map_err(|_| err("Invalid half counter"))?;
+        board.moves_since_last_copy = half_str.parse::<usize>().map_err(|_| err("Invalid half counter"))?;
         let _ = full_str.parse::<u32>().map_err(|_| err("Invalid full counter"))?;
 
         board.update_outcome();
@@ -219,7 +219,7 @@ impl Display for AtaxxBoard {
             writeln!(f)?;
         }
         write!(f, "  ")?;
-        for x in 0..self.size {
+        for x in 0..self.size as u8 {
             write!(f, "{}", (b'a' + x) as char)?;
         }
         writeln!(f)?;

@@ -16,12 +16,12 @@
 //! Objective is to capture as many seeds as possible and so the game will conclude early if a
 //! player captures more than half the seeds
 use std::fmt::{Debug, Display, Formatter};
-use std::ops::Range;
+use std::ops::ControlFlow;
 
+use internal_iterator::InternalIterator;
 use itertools::join;
 
-use crate::board::{Alternating, Board, BoardDone, BoardMoves, BruteforceMoveIterator, Outcome, PlayError, Player};
-use crate::util::iter::ClonableInternal;
+use crate::board::{Alternating, AvailableMovesIterator, Board, BoardDone, Outcome, PlayError, Player};
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct OwareBoard<const PITS_PER_PLAYER: usize> {
@@ -194,6 +194,10 @@ impl<const PITS: usize> Board for OwareBoard<PITS> {
     fn can_lose_after_move() -> bool {
         false
     }
+
+    fn available_moves(&self) -> Result<impl InternalIterator<Item = Self::Move> + Clone, BoardDone> {
+        AvailableMovesIterator::new(self)
+    }
 }
 
 impl<const PITS: usize> Alternating for OwareBoard<PITS> {}
@@ -213,16 +217,19 @@ impl<const PITS: usize> crate::board::BoardSymmetry<OwareBoard<PITS>> for OwareB
     fn canonical_key(&self) -> Self::CanonicalKey {}
 }
 
-impl<'a, const PITS: usize> BoardMoves<'a, OwareBoard<PITS>> for OwareBoard<PITS> {
-    type AllMovesIterator = ClonableInternal<Range<usize>>;
-    type AvailableMovesIterator = BruteforceMoveIterator<'a, OwareBoard<PITS>>;
+impl<'a, const PITS: usize> InternalIterator for AvailableMovesIterator<'a, OwareBoard<PITS>> {
+    type Item = <OwareBoard<PITS> as Board>::Move;
 
-    fn all_possible_moves() -> Self::AllMovesIterator {
-        ClonableInternal::new(0..PITS)
-    }
-
-    fn available_moves(&'a self) -> Result<Self::AvailableMovesIterator, BoardDone> {
-        BruteforceMoveIterator::new(self)
+    fn try_for_each<R, F>(self, mut f: F) -> std::ops::ControlFlow<R>
+    where
+        F: FnMut(Self::Item) -> std::ops::ControlFlow<R>,
+    {
+        for mv in 0..PITS {
+            if self.board().is_available_move(mv) == Ok(true) {
+                f(mv)?;
+            }
+        }
+        ControlFlow::Continue(())
     }
 }
 
